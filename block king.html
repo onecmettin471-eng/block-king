@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Block King - Beytullah Öztürk</title>
+    <style>
+        body { background: #121212; color: white; display: flex; flex-direction: column; align-items: center; font-family: sans-serif; margin: 0; overflow: hidden; touch-action: none; }
+        .header { text-align: center; margin-top: 10px; }
+        #score { font-size: 24px; color: #4CAF50; font-weight: bold; }
+        #bestScore { font-size: 18px; color: #ff9800; }
+        canvas { background: #1e1e1e; border: 4px solid #333; border-radius: 8px; max-width: 90vw; margin-top: 5px; cursor: crosshair; }
+        #piece-container { display: flex; justify-content: center; gap: 15px; margin-top: 20px; width: 100%; height: 100px; }
+        .piece-canvas { background: #252525; border: 2px solid #444; border-radius: 5px; cursor: pointer; transition: 0.2s; }
+        .piece-canvas.selected { border-color: #4CAF50; transform: scale(1.1); box-shadow: 0 0 15px #4CAF50; }
+        #overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; }
+        button { padding: 15px 40px; font-size: 20px; background: #4CAF50; color: white; border: none; border-radius: 25px; cursor: pointer; margin-top: 20px; }
+        .footer { margin-top: 10px; color: #555; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <h1 id="statusTitle" style="color:#4CAF50; font-size: 40px;">BLOCK KING</h1>
+        <p id="statusDev">Beytullah Öztürk Sunar</p>
+        <p id="finalScore" style="display:none; font-size: 24px;"></p>
+        <button id="actionBtn" onclick="initGame()">OYUNA BAŞLA</button>
+    </div>
+
+    <div class="header">
+        <div id="score">Skor: 0</div>
+        <div id="bestScore">En Yüksek: 0</div>
+    </div>
+
+    <canvas id="mainGrid" width="300" height="300"></canvas>
+
+    <div id="piece-container">
+        <canvas id="p0" class="piece-canvas" width="80" height="80"></canvas>
+        <canvas id="p1" class="piece-canvas" width="80" height="80"></canvas>
+        <canvas id="p2" class="piece-canvas" width="80" height="80"></canvas>
+    </div>
+
+    <div class="footer">Yapımcı: Beytullah Öztürk</div>
+
+<script>
+    const GRID_SIZE = 10;
+    const CELL_SIZE = 30;
+    let score = 0;
+    let bestScore = localStorage.getItem('blockKingBest') || 0;
+    let grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+    let currentPieces = [null, null, null];
+    let selectedPieceIndex = -1;
+
+    const shapes = [
+        [[1,1],[1,1]], // Kare
+        [[1,1,1,1]],   // 4lü Çubuk
+        [[1,1,1]],     // 3lü Çubuk
+        [[1,0],[1,0],[1,1]], // L
+        [[0,1],[0,1],[1,1]], // Ters L
+        [[1,1,0],[0,1,1]],   // Z
+        [[1]],               // Nokta
+        [[1,1,1],[0,1,0]]    // T
+    ];
+
+    document.getElementById('bestScore').innerText = "En Yüksek: " + bestScore;
+
+    function initGame() {
+        document.getElementById('overlay').style.display = 'none';
+        document.getElementById('finalScore').style.display = 'none';
+        score = 0;
+        grid = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+        generateNewPieces();
+        drawAll();
+    }
+
+    function generateNewPieces() {
+        for(let i=0; i<3; i++) {
+            currentPieces[i] = shapes[Math.floor(Math.random() * shapes.length)];
+        }
+    }
+
+    function drawGrid() {
+        const canvas = document.getElementById('mainGrid');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0,0,300,300);
+        for(let r=0; r<10; r++) {
+            for(let c=0; c<10; c++) {
+                ctx.fillStyle = grid[r][c] ? "#4CAF50" : "#2a2a2a";
+                ctx.fillRect(c*CELL_SIZE+1, r*CELL_SIZE+1, CELL_SIZE-2, CELL_SIZE-2);
+            }
+        }
+    }
+
+    function drawPieces() {
+        currentPieces.forEach((shape, i) => {
+            const pCanvas = document.getElementById('p' + i);
+            const pCtx = pCanvas.getContext('2d');
+            pCtx.clearRect(0,0,80,80);
+            if(!shape) return;
+            pCtx.fillStyle = "#4CAF50";
+            shape.forEach((row, ri) => {
+                row.forEach((cell, ci) => {
+                    if(cell) pCtx.fillRect(ci*12+15, ri*12+15, 10, 10);
+                });
+            });
+        });
+    }
+
+    function drawAll() {
+        drawGrid();
+        drawPieces();
+        document.getElementById('score').innerText = "Skor: " + score;
+    }
+
+    // Parça seçme olayları
+    [0,1,2].forEach(i => {
+        document.getElementById('p'+i).addEventListener('click', () => {
+            if(!currentPieces[i]) return;
+            selectedPieceIndex = i;
+            document.querySelectorAll('.piece-canvas').forEach(c => c.classList.remove('selected'));
+            document.getElementById('p'+i).classList.add('selected');
+        });
+    });
+
+    // Izgaraya yerleştirme
+    document.getElementById('mainGrid').addEventListener('click', (e) => {
+        if(selectedPieceIndex === -1) return;
+        const rect = e.target.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (300 / rect.width);
+        const y = (e.clientY - rect.top) * (300 / rect.height);
+        const col = Math.floor(x / CELL_SIZE);
+        const row = Math.floor(y / CELL_SIZE);
+        
+        const shape = currentPieces[selectedPieceIndex];
+        
+        if(canPlaceShape(row, col, shape)) {
+            placeShape(row, col, shape);
+            currentPieces[selectedPieceIndex] = null;
+            selectedPieceIndex = -1;
+            document.querySelectorAll('.piece-canvas').forEach(c => c.classList.remove('selected'));
+            
+            checkLines();
+            
+            if(currentPieces.every(p => p === null)) {
+                generateNewPieces();
+            }
+            
+            drawAll();
+            
+            // Yerleştirmeden hemen sonra oyun bitti mi diye bak
+            setTimeout(checkGameOver, 100); 
+        }
+    });
+
+    function canPlaceShape(row, col, shape) {
+        if(!shape) return false;
+        let can = true;
+        shape.forEach((sRow, ri) => {
+            sRow.forEach((cell, ci) => {
+                if(cell) {
+                    if(row+ri >= 10 || col+ci >= 10 || grid[row+ri][col+ci]) can = false;
+                }
+            });
+        });
+        return can;
+    }
+
+    function placeShape(row, col, shape) {
+        shape.forEach((sRow, ri) => {
+            sRow.forEach((cell, ci) => {
+                if(cell) grid[row+ri][col+ci] = 1;
+            });
+        });
+    }
+
+    function checkLines() {
+        let rowsToClear = [];
+        let colsToClear = [];
+
+        // Önce temizlenecekleri tespit et
+        for(let i=0; i<10; i++) {
+            if(grid[i].every(c => c === 1)) rowsToClear.push(i);
+            let colFull = true;
+            for(let r=0; r<10; r++) if(grid[r][i] === 0) colFull = false;
+            if(colFull) colsToClear.push(i);
+        }
+
+        // Sonra temizle
+        rowsToClear.forEach(r => grid[r].fill(0));
+        colsToClear.forEach(c => {
+            for(let r=0; r<10; r++) grid[r][c] = 0;
+        });
+
+        // Puan hesapla
+        let totalLines = rowsToClear.length + colsToClear.length;
+        if(totalLines > 0) {
+            score += totalLines * 100 * totalLines; // Combo bonuslu
+            if(score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('blockKingBest', bestScore);
+                document.getElementById('bestScore').innerText = "En Yüksek: " + bestScore;
+            }
+        }
+    }
+
+    function checkGameOver() {
+        let possibleMove = false;
+        
+        // Mevcut parçalardan herhangi biri herhangi bir yere sığıyor mu?
+        currentPieces.forEach(shape => {
+            if(!shape) return;
+            for(let r=0; r<10; r++) {
+                for(let c=0; c<10; c++) {
+                    if(canPlaceShape(r, c, shape)) {
+                        possibleMove = true;
+                    }
+                }
+            }
+        });
+
+        // Eğer hiç hamle yoksa ve hala yerleştirilmemiş parça varsa
+        if(!possibleMove && currentPieces.some(p => p !== null)) {
+            gameOver();
+        }
+    }
+
+    function gameOver() {
+        document.getElementById('statusTitle').innerText = "OYUN BİTTİ!";
+        document.getElementById('statusTitle').style.color = "#ff5252";
+        document.getElementById('finalScore').innerText = "Skorun: " + score;
+        document.getElementById('finalScore').style.display = "block";
+        document.getElementById('actionBtn').innerText = "TEKRAR DENE";
+        document.getElementById('overlay').style.display = "flex";
+    }
+</script>
+</body>
+</html>
